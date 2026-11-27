@@ -365,8 +365,10 @@ fn build_bridge(
         build
             .flag("/std:c++20")
             .flag("/Zc:__cplusplus")
+            .flag("/EHsc")
             .flag("/bigobj")
             .define("NOMINMAX", None)
+            .define("_USE_MATH_DEFINES", None)
             .define("GHC_WIN_DISABLE_WSTRING_STORAGE_TYPE", None)
             .warnings_into_errors(false);
     }

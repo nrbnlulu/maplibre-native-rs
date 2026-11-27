@@ -41,6 +41,7 @@ const WINDOWS_LIBRARIES: &[&str] = &[
     "lib/libcurl.lib",
     "lib/zlib.lib",
 ];
+const WINDOWS_WEBGPU_SHIM: &str = "webgpu-cpp/webgpu/webgpu_cpp.h";
 
 pub(super) struct Bundle {
     asset: &'static str,
@@ -79,7 +80,13 @@ impl Bundle {
     }
 
     fn files(&self) -> impl Iterator<Item = &str> {
-        HEADERS.iter().chain(self.libraries).copied().chain([self.core]).chain(self.unicode)
+        HEADERS
+            .iter()
+            .chain(self.libraries)
+            .copied()
+            .chain([self.core])
+            .chain(self.unicode)
+            .chain(self.core.ends_with(".lib").then_some(WINDOWS_WEBGPU_SHIM))
     }
 
     pub(super) fn core_library(&self, directory: &Path) -> PathBuf {
@@ -108,6 +115,29 @@ impl Bundle {
         })
     }
 
+    fn prepare_headers(&self, path: &Path) -> Result<(), Box<dyn Error>> {
+        if self.core.ends_with(".lib") {
+            // The Windows archive contains a CMake-generated include of the build runner's
+            // absolute path. Keep the shim and its macros, but resolve its sibling locally.
+            let shim = path.join(WINDOWS_WEBGPU_SHIM);
+            let contents = fs::read_to_string(&shim)?;
+            let mut contents = contents
+                .lines()
+                .map(|line| {
+                    if line.starts_with("#include \"") && line.ends_with("/webgpu.hpp\"") {
+                        "#include \"../webgpu.hpp\""
+                    } else {
+                        line
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            contents.push('\n');
+            fs::write(shim, contents)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn install(&self) -> Result<PathBuf, Box<dyn Error>> {
         println!("cargo:rerun-if-env-changed=MLN_CORE_CACHE_DIR");
         let root = env::var_os("MLN_CORE_CACHE_DIR").map_or_else(
@@ -118,8 +148,15 @@ impl Bundle {
             PathBuf::from,
         );
         fs::create_dir_all(&root)?;
-        let root = root.canonicalize()?;
-        let ready = root.join(self.sha256);
+        // MSVC does not reliably search include paths with the verbatim prefix returned by
+        // canonicalize on Windows. The lock file still coordinates access through path aliases.
+        let root = std::path::absolute(root)?;
+        let ready = if self.core.ends_with(".lib") {
+            // Keep previously unpacked copies with the non-relocatable header out of this cache.
+            root.join("windows-v2").join(self.sha256)
+        } else {
+            root.join(self.sha256)
+        };
 
         // An optional shared cache can be used by several independent Cargo builds.
         let lock = fs::File::options()
@@ -151,12 +188,14 @@ impl Bundle {
             let tar = flate2::read::GzDecoder::new(fs::File::open(archive)?);
             tar::Archive::new(tar).unpack(stage.path())?;
             let extracted = stage.path().join("mln-core");
+            self.prepare_headers(&extracted)?;
             if !self.is_complete(&extracted) {
                 return Err(format!("Incomplete MapLibre Native bundle: {}", self.asset).into());
             }
             if ready.exists() {
                 fs::remove_dir_all(&ready)?;
             }
+            fs::create_dir_all(ready.parent().expect("cache directory has a parent"))?;
             fs::rename(extracted, &ready)?;
         }
         for file in self.files() {
