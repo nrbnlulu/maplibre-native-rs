@@ -266,7 +266,7 @@ fn extract_headers(headers_from: &Path, headers_to: &Path) {
 /// Get local directory or download maplibre-native into the `OUT_DIR`
 ///
 /// Returns the path to the maplibre-native directory and the include directories.
-fn resolve_mln_core(released: Option<&Path>) -> (PathBuf, Vec<PathBuf>) {
+fn resolve_mln_core(released: Option<(&released_core::Bundle, &Path)>) -> (PathBuf, Vec<PathBuf>) {
     let out_dir =
         PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR is not set")).join("maplibre-native");
     let mln_release = determine_cargo_toml_information().mln_release;
@@ -283,8 +283,8 @@ fn resolve_mln_core(released: Option<&Path>) -> (PathBuf, Vec<PathBuf>) {
       (Some(_), None) => panic!("MLN_CORE_LIBRARY_HEADERS_PATH is not set. To compile from a local library/headers, both MLN_CORE_LIBRARY_PATH and MLN_CORE_LIBRARY_HEADERS_PATH must be set."),
       (None, Some(_)) => panic!("MLN_CORE_LIBRARY_PATH is not set. To compile from a local library/headers, both MLN_CORE_LIBRARY_PATH and MLN_CORE_LIBRARY_HEADERS_PATH must be set."),
       (None, None) if released.is_some() => {
-          let dir = released.expect("released core directory");
-          (dir.join("libmbgl-core.a"), dir.join("maplibre-native-headers.tar.gz"))
+          let (bundle, dir) = released.expect("released core directory");
+          (bundle.core_library(dir), dir.join("maplibre-native-headers.tar.gz"))
       }
       (None, None) => download_static(&out_dir, &mln_release),
      };
@@ -329,7 +329,7 @@ fn resolve_mln_core(released: Option<&Path>) -> (PathBuf, Vec<PathBuf>) {
     println!("cargo:rerun-if-env-changed=MLN_CORE_SRC_INCLUDE_DIR");
     if let Some(dir) = env::var_os("MLN_CORE_SRC_INCLUDE_DIR")
         .map(PathBuf::from)
-        .or_else(|| released.map(|dir| dir.join("src")))
+        .or_else(|| released.map(|(_, dir)| dir.join("src")))
     {
         include_dirs.push(dir);
     }
@@ -360,6 +360,16 @@ fn build_bridge(
         .flag_if_supported("-fno-rtti")
         .warnings(true)
         .warnings_into_errors(true);
+
+    if build.get_compiler().is_like_msvc() {
+        build
+            .flag("/std:c++20")
+            .flag("/Zc:__cplusplus")
+            .flag("/bigobj")
+            .define("NOMINMAX", None)
+            .define("GHC_WIN_DISABLE_WSTRING_STORAGE_TYPE", None)
+            .warnings_into_errors(false);
+    }
 
     if let Some(native) = android_source {
         let default = native.join("platform/default/src/mln");
@@ -418,8 +428,8 @@ fn build_bridge(
         build.define("MLN_RENDER_BACKEND_OPENGL", Some("1"));
     }
     if matches!(backend, GraphicsApi::WGPU) {
-        build.flag_if_supported("-DMLN_WEBGPU_IMPL_FFI=1");
-        build.flag_if_supported("-DMLN_WEBGPU_IMPL_WGPU=1");
+        build.define("MLN_WEBGPU_IMPL_FFI", Some("1"));
+        build.define("MLN_WEBGPU_IMPL_WGPU", Some("1"));
         #[cfg(feature = "wgpu")]
         {
             // MLN's webgpu headers include <webgpu/webgpu.h> and <webgpu.hpp>.
@@ -474,7 +484,7 @@ struct Info {
     cpp_root: PathBuf,
 }
 
-fn bundle_precompiled(released: Option<&Path>) -> Info {
+fn bundle_precompiled(released: Option<(&released_core::Bundle, &Path)>) -> Info {
     let (cpp_root, include_dirs) = resolve_mln_core(released);
 
     println!(
@@ -485,13 +495,12 @@ fn bundle_precompiled(released: Option<&Path>) -> Info {
 
     // These `cargo:rustc-link-lib` must be done before curl and GL,
     // especially on Linux before 1.90 (1.90 introduced new linker on Linux)
-    let lib_name = cpp_root
-        .file_name()
-        .expect("static library base has a file name")
-        .to_string_lossy()
-        .to_string()
-        .replacen("lib", "", 1)
-        .replace(".a", "");
+    let stem = cpp_root.file_stem().expect("static library base has a file name").to_string_lossy();
+    let lib_name = if cpp_root.extension().is_some_and(|ext| ext == "a") {
+        stem.strip_prefix("lib").unwrap_or(&stem).to_owned()
+    } else {
+        stem.into_owned()
+    };
 
     Info { lib_name, include_dirs, cpp_root }
 }
@@ -856,14 +865,14 @@ fn build_mln() {
     }
 
     let released = if precompiled {
-        release.map(|bundle| {
+        release.as_ref().map(|bundle| {
             bundle.install().expect("Failed to prepare released MapLibre core")
         })
     } else {
         None
     };
     let info = if precompiled {
-        bundle_precompiled(released.as_deref())
+        bundle_precompiled(release.as_ref().zip(released.as_deref()))
     } else if system_lib {
         // Using pkg config
         // let mut cfg = pkg_config::Config::new();
@@ -914,6 +923,10 @@ fn build_mln() {
         android_source.as_deref(),
         released.as_deref(),
     );
+    if target == "x86_64-pc-windows-msvc" && released.is_some() {
+        released_core::Bundle::link_windows_dependencies();
+        return;
+    }
     let is_apple = target_os == "macos" || target_os == "ios";
     let is_android = target_os == "android";
     if !amalgam_lib {

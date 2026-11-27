@@ -24,6 +24,11 @@ This crate supports multiple rendering backends:
 
 On Linux, OpenGL uses EGL by default for headless rendering. Use the `glx` feature only when you explicitly need rendering through GLX/X11.
 
+With the `wgpu` feature, Windows x64 MSVC builds download and verify the pinned
+prebuilt MapLibre Native core and link the bundled static libraries. The bridge
+still requires the Visual Studio C++ build tools, Windows SDK, and LLVM/libclang.
+Set `MLN_PRECOMPILE=0` to opt out of the download and build the core from source.
+
 We also support the following other features (all enabled by default):
 
 - `json`: load styles and layers from JSON via [`serde_json`](https://lib.rs/serde_json)
