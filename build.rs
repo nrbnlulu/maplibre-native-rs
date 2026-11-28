@@ -10,7 +10,8 @@
 //!
 //! Set `MLN_SANITIZER` to an LLVM sanitizer (e.g. `address`) to instrument the C++ bridge and a from-source MapLibre Native build.
 //!
-//! Required libraries:
+//! The prebuilt Linux x86_64 WebGPU bundle includes static ICU. The development
+//! packages below are examples for building the core from source:
 //! Fedora:
 //!     - `sudo dnf install libicu-devel libglslang-devel spirv-tools-devel libpng-devel libjpeg-turbo-devel libuv-devel libwebp-devel`
 //! Ubuntu:
