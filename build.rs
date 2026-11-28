@@ -962,10 +962,13 @@ fn build_mln() {
         } else {
             println!("cargo:rustc-link-lib=mbgl-vendor-nunicode");
             println!("cargo:rustc-link-lib=mbgl-vendor-sqlite");
-            // println!("cargo:rustc-link-lib=utf8proc"); // sudo dnf install utf8proc-devel
-            println!("cargo:rustc-link-lib=icuuc"); //sudo dnf install libicu-devel
-            println!("cargo:rustc-link-lib=icudata"); //sudo dnf install libicu-devel
-            println!("cargo:rustc-link-lib=icui18n"); //sudo dnf install libicu-devel
+            if let Some(bundle) = release.as_ref().filter(|_| released.is_some()) {
+                bundle.link_static_icu();
+            } else {
+                println!("cargo:rustc-link-lib=icuuc");
+                println!("cargo:rustc-link-lib=icudata");
+                println!("cargo:rustc-link-lib=icui18n");
+            }
         }
         // Vulkan translates GLSL to SPIR-V at runtime via glslang; OpenGL/Metal don't.
         if backend == GraphicsApi::Vulkan {

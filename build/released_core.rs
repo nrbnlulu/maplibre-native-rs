@@ -21,6 +21,7 @@ const UNIX_LIBRARIES: &[&str] = &[
     "vendor/maplibre-tile-spec/cpp/libmlt-cpp.a",
     "vendor/maplibre-tile-spec/cpp/libfastpfor-lib.a",
 ];
+const LINUX_STATIC_ICU: &[&str] = &["libicui18n.a", "libicuuc.a", "libicudata.a"];
 const WINDOWS_LIBRARIES: &[&str] = &[
     "lib/mbgl-freetype.lib",
     "lib/mbgl-harfbuzz.lib",
@@ -49,17 +50,19 @@ pub(super) struct Bundle {
     core: &'static str,
     libraries: &'static [&'static str],
     unicode: Option<&'static str>,
+    static_icu: &'static [&'static str],
 }
 
 impl Bundle {
     pub(super) fn for_target(target: &str) -> Option<Self> {
         match target {
             "x86_64-unknown-linux-gnu" => Some(Self {
-                asset: "maplibre-native-linux-x86_64-ubuntu24.04-ffi-a33d3f00.tar.gz",
-                sha256: "83c3878021dfb095d1d97997ffbe0d5720caed2f65fc64d144eec0f42a4546dc",
+                asset: "maplibre-native-linux-x86_64-static-icu78.3-ffi-a33d3f00.tar.gz",
+                sha256: "41b16c21fc74d13b6719ffd652a03cdea7e1eb44d6d8f7365d71084dfa186b22",
                 core: "libmbgl-core.a",
                 libraries: UNIX_LIBRARIES,
                 unicode: Some("libmbgl-vendor-nunicode.a"),
+                static_icu: LINUX_STATIC_ICU,
             }),
             "aarch64-linux-android" => Some(Self {
                 asset: "maplibre-native-android-arm64-v8a-api24-ffi-a33d3f00-relwithdebinfo.tar.gz",
@@ -67,6 +70,7 @@ impl Bundle {
                 core: "libmbgl-core.a",
                 libraries: UNIX_LIBRARIES,
                 unicode: Some("libmbgl-vendor-icu.a"),
+                static_icu: &[],
             }),
             "x86_64-pc-windows-msvc" => Some(Self {
                 asset: "maplibre-native-windows-x86_64-msvc-ffi-a33d3f00.tar.gz",
@@ -74,6 +78,7 @@ impl Bundle {
                 core: "lib/mbgl-core.lib",
                 libraries: WINDOWS_LIBRARIES,
                 unicode: None,
+                static_icu: &[],
             }),
             _ => None,
         }
@@ -83,6 +88,7 @@ impl Bundle {
         HEADERS
             .iter()
             .chain(self.libraries)
+            .chain(self.static_icu)
             .copied()
             .chain([self.core])
             .chain(self.unicode)
@@ -91,6 +97,13 @@ impl Bundle {
 
     pub(super) fn core_library(&self, directory: &Path) -> PathBuf {
         directory.join(self.core)
+    }
+
+    pub(super) fn link_static_icu(&self) {
+        for file in self.static_icu {
+            let name = file.strip_prefix("lib").unwrap().strip_suffix(".a").unwrap();
+            println!("cargo:rustc-link-lib=static={name}");
+        }
     }
 
     pub(super) fn link_windows_dependencies() {
