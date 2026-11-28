@@ -55,8 +55,8 @@ impl Bundle {
     pub(super) fn for_target(target: &str) -> Option<Self> {
         match target {
             "x86_64-unknown-linux-gnu" => Some(Self {
-                asset: "maplibre-native-linux-x86_64-ffi-a33d3f00.tar.gz",
-                sha256: "03905d6b93ba7234fc7f1f3ca3b07e19527809aa8c85cc4ea186e121f5dfc7ce",
+                asset: "maplibre-native-linux-x86_64-ubuntu24.04-ffi-a33d3f00.tar.gz",
+                sha256: "83c3878021dfb095d1d97997ffbe0d5720caed2f65fc64d144eec0f42a4546dc",
                 core: "libmbgl-core.a",
                 libraries: UNIX_LIBRARIES,
                 unicode: Some("libmbgl-vendor-nunicode.a"),
