@@ -24,6 +24,11 @@ This crate supports multiple rendering backends:
 
 On Linux, OpenGL uses EGL by default for headless rendering. Use the `glx` feature only when you explicitly need rendering through GLX/X11.
 
+With the `wgpu` feature, Windows x64 MSVC builds download and verify the pinned
+prebuilt MapLibre Native core and link the bundled static libraries. The bridge
+still requires the Visual Studio C++ build tools, Windows SDK, and LLVM/libclang.
+Set `MLN_PRECOMPILE=0` to opt out of the download and build the core from source.
+
 We also support the following other features (all enabled by default):
 
 - `json`: load styles and layers from JSON via [`serde_json`](https://lib.rs/serde_json)
@@ -73,6 +78,10 @@ The following platform and rendering-API combinations are supported and tested i
 </sub>
 
 [^1]: Vulkan support on macos is provided via `MoltenVK`. There is a slight performance overhead for this with little upsides. Both Metal and Vulkan run through the same extensive test suite upstream. You can use Vulkan if you find a bug in the Metal implementation until we have fixed it upstream.
+
+Android ARM64 has experimental standalone WebGPU support, without the MapLibre Java SDK.
+See the [Android build and validation guide](docs/android.md) for dependencies,
+embedding requirements and remaining limitations.
 
 ### Dependencies
 
